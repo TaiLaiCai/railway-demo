@@ -4,12 +4,28 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = "0.0.0.0";
 const STARTED_AT = new Date().toISOString();
 
-const HTML = `<!doctype html>
+function getEnvName() {
+  return (
+    process.env.VERCEL_ENV ||
+    process.env.RAILWAY_ENVIRONMENT_NAME ||
+    "local"
+  );
+}
+
+function getPlatform() {
+  if (process.env.VERCEL) return "Vercel";
+  if (process.env.RAILWAY_ENVIRONMENT_NAME) return "Railway";
+  return "Local";
+}
+
+function renderHtml() {
+  const platform = getPlatform();
+  return `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Railway 一键上线测试成功</title>
+  <title>一键上线测试成功 · ${platform}</title>
   <style>
     :root {
       color-scheme: dark;
@@ -101,11 +117,12 @@ const HTML = `<!doctype html>
 </head>
 <body>
   <main>
-    <div class="badge"><span class="dot"></span>运行正常 · Deployed on Railway</div>
+    <div class="badge"><span class="dot"></span>运行正常 · Deployed on ${platform}</div>
     <h1>一键上线测试成功 🚀</h1>
-    <p>这个极简 Node.js 应用直接从 GitHub 仓库构建并部署到 Railway，之后每次 <code>git push</code> 都会自动重新上线。</p>
+    <p>这个极简 Node.js 应用直接从 GitHub 仓库构建并部署，之后每次 <code>git push</code> 都会自动重新上线。</p>
     <dl>
-      <dt>环境</dt><dd>${process.env.RAILWAY_ENVIRONMENT_NAME || "local"}</dd>
+      <dt>平台</dt><dd>${platform}</dd>
+      <dt>环境</dt><dd>${getEnvName()}</dd>
       <dt>Node 版本</dt><dd>${process.version}</dd>
       <dt>启动时间 (UTC)</dt><dd>${STARTED_AT}</dd>
       <dt>当前时间 (UTC)</dt><dd id="now">loading...</dd>
@@ -120,8 +137,9 @@ const HTML = `<!doctype html>
   </script>
 </body>
 </html>`;
+}
 
-const server = http.createServer((req, res) => {
+function handleRequest(req, res) {
   const url = (req.url || "/").split("?")[0];
 
   if (url === "/health") {
@@ -130,8 +148,9 @@ const server = http.createServer((req, res) => {
       JSON.stringify({
         ok: true,
         service: "railway-demo",
+        platform: getPlatform(),
         node: process.version,
-        environment: process.env.RAILWAY_ENVIRONMENT_NAME || "local",
+        environment: getEnvName(),
         startedAt: STARTED_AT,
         timestamp: new Date().toISOString(),
       })
@@ -140,9 +159,14 @@ const server = http.createServer((req, res) => {
   }
 
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-  res.end(HTML);
-});
+  res.end(renderHtml());
+}
 
-server.listen(PORT, HOST, () => {
-  console.log(`railway-demo listening on http://${HOST}:${PORT}`);
-});
+module.exports = handleRequest;
+
+if (require.main === module) {
+  const server = http.createServer(handleRequest);
+  server.listen(PORT, HOST, () => {
+    console.log(`railway-demo listening on http://${HOST}:${PORT}`);
+  });
+}
